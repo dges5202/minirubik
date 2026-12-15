@@ -11,6 +11,14 @@ The upstream solver builds a breadth-first table of all 3,674,160 states; that
 needs about 18 MB and about 10⁹ instructions, so it is 140 times over the memory
 budget and 20 times over the instruction budget.
 
+### 中文摘要
+
+國立成功大學 2026 秋季「計算機結構」作業一。把一個 2×2×2 魔術方塊最佳解求解器移植到
+Ripes 模擬的 RV32I 處理器上，限制是 128 KiB 靜態資料、不能用 heap、最多 5,000 萬條指令。
+我把原本的全狀態 BFS 換成 IDA* 搭配三個 pattern database，並以手寫 RV32I 組語實作，
+依 5 級管線排程消除 load-use stall。2,644 個最難狀態全部求得最佳解，最壞情況只用了
+19.7% 的指令預算；與 `gcc -O2` 編譯同一演算法相比，指令數少 43.6%、cycle 數少 46.5%。
+
 ## Results
 
 | | Value |
@@ -49,7 +57,8 @@ budget and 20 times over the instruction budget.
 - **LED matrix renderer** that draws the cube's net from the solver's state.
 
 The full write-up, with every measurement and design decision, is
-[`notes.md`](notes.md).
+[`notes.md`](notes.md), also published on
+[HackMD](https://hackmd.io/@dges5202/arch2026-homework1).
 
 ### Files I added
 
