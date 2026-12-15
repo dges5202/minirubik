@@ -1,4 +1,94 @@
-# minirubik
+# minirubik on RV32I: an optimal 2×2×2 solver in hand-written assembly
+
+Coursework for Computer Architecture (Fall 2026, National Cheng Kung University,
+instructor Jim Huang), Assignment 1. Forked from the upstream C99 solver at
+commit `231796c`; everything listed under [My work](#my-work) is mine.
+
+**The task:** run an optimal 2×2×2 Rubik's Cube solver on the
+[Ripes](https://github.com/mortbopet/Ripes) RV32I simulator under hard limits:
+128 KiB of static data, no heap, and at most 5 × 10⁷ retired instructions.
+The upstream solver builds a breadth-first table of all 3,674,160 states; that
+needs about 18 MB and about 10⁹ instructions, so it is 140 times over the memory
+budget and 20 times over the instruction budget.
+
+### 中文摘要
+
+國立成功大學 2026 秋季「計算機結構」作業一。把一個 2×2×2 魔術方塊最佳解求解器移植到
+Ripes 模擬的 RV32I 處理器上，限制是 128 KiB 靜態資料、不能用 heap、最多 5,000 萬條指令。
+我把原本的全狀態 BFS 換成 IDA* 搭配三個 pattern database，並以手寫 RV32I 組語實作，
+依 5 級管線排程消除 load-use stall。2,644 個最難狀態全部求得最佳解，最壞情況只用了
+19.7% 的指令預算；與 `gcc -O2` 編譯同一演算法相比，指令數少 43.6%、cycle 數少 46.5%。
+
+## Results
+
+| | Value |
+| :--- | ---: |
+| Worst case over all 2,644 distance-11 states | **9,869,511 instructions** (19.7% of budget) |
+| Static data | 104,908 bytes (80.0% of 128 KiB) |
+| Speed-up over my first working assembly version | 4.96× fewer instructions, 5.54× fewer cycles |
+| Against `gcc -O2` on the same C algorithm | **−43.6% instructions, −46.5% cycles** |
+| Solutions | optimal for every distance-11 state, checked against BFS on the host |
+
+<p>
+  <img src="docs/led-solved.png" alt="Solved cube on the Ripes LED matrix" width="45%">
+  <img src="docs/led-one-r.png" alt="Cube after one R turn on the Ripes LED matrix" width="45%">
+</p>
+
+*The cube's face net drawn by `rubik.S` on Ripes' LED matrix: solved, and after one `R` turn.*
+
+## My work
+
+- **Algorithm.** Replaced the full BFS with IDA*, a depth-first search that keeps
+  only the current path, pruned by three pattern databases (corner positions,
+  corner twists, and positions plus twists of three corners). Each lower bound is
+  checked against the exact BFS distance for all 3,674,160 states.
+- **Hand-written RV32I assembly** (`rubik.S`, about 1,000 lines): recursion
+  without calls, power-of-two padded tables so every lookup is one shift,
+  and instruction scheduling for the 5-stage pipeline to remove load-use stalls
+  and taken-branch flushes.
+- **Measurement-driven optimization.** Twenty commits, each measured on
+  retired instructions, cycles, code and data size; the table is in
+  [`notes.md`](notes.md#stage-5-iterative-refinement).
+- **Verification on two levels.** On the host, exhaustive checks over every
+  state. On the target, gate T5 replays each answer on an independent
+  seven-corner model before it is accepted.
+- **Pipeline analysis.** Traced instructions through Ripes' 5-stage pipeline:
+  control signals, forwarding, load-use stalls and branch flushes.
+- **LED matrix renderer** that draws the cube's net from the solver's state.
+
+The full write-up, with every measurement and design decision, is
+[`notes.md`](notes.md), also published on
+[HackMD](https://hackmd.io/@dges5202/arch2026-homework1).
+
+### Files I added
+
+| File | Purpose |
+| :--- | :--- |
+| `rubik.S` | the RV32I solver and LED renderer |
+| `ida.c` | IDA* reference in C, the model for the assembly |
+| `gen_tables.c` | builds the move tables and pattern databases as `tables.h` and `tables.s` |
+| `scan.c` | host gates: checks the heuristic and the search on every state |
+| `bench/` | Ripes measurement scripts, `gcc -O2` comparison build, per-state results |
+| `tests/d11_states.txt` | all 2,644 states at distance 11 |
+| `led_practice.s` | first LED matrix exercise: draws a solved net |
+| `notes.md` | assignment write-up |
+
+### Build and run
+
+```sh
+make ida && ./ida 54721631111111   # host reference
+make iret STATE=54721631111111     # retired instructions on Ripes
+make test-ripes                    # test states on RV32_ISS and RV32_5S
+make scan-ripes                    # all 2,644 distance-11 states
+make gcc-ref                       # gcc -O2 build of the same algorithm
+```
+
+The Ripes targets need `riscv64-unknown-elf-gcc` and the `RIPES` variable set
+to the path of the Ripes binary, for example `make iret RIPES=~/Ripes.AppImage`.
+
+---
+
+# Original project: minirubik
 
 An optimal C99 solver for the 2×2×2 Rubik’s Cube. It builds a breadth-first
 table for all 3,674,160 states and solves every valid position in at most 11
